@@ -37,10 +37,6 @@ python3 -m http.server 8000
 2. Repo **Settings → Pages** → Deploy from branch → `main` / root.
 3. Your app will be live at `https://<username>.github.io/<repo>/`.
 
-## Approach
-
-See [`WRITEUP.md`](./WRITEUP.md) for the 200-word approach summary requested in the assignment.
-
 ## Known limitations
 
 - OCR accuracy depends on image quality; low-resolution or heavily stylized screenshots (e.g. Instagram carousels with decorative fonts) can produce noisy text.
