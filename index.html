@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Margin — Social Media Content Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+<style>
+  :root{
+    --paper: #FAF6EE;
+    --paper-dim: #F1EADA;
+    --ink: #1C2029;
+    --ink-soft: #565A66;
+    --red: #B3402A;
+    --red-soft: #E8CFC5;
+    --sage: #3F6E5F;
+    --sage-soft: #D9E5DD;
+    --gold: #B4842E;
+    --gold-soft: #EEDFC2;
+    --rule: #D8CFB8;
+    --white: #FFFDF8;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px 80px;}
+
+  /* Header */
+  header{
+    padding:52px 0 34px;
+    border-bottom:1px solid var(--rule);
+    margin-bottom:44px;
+    position:relative;
+  }
+  .kicker{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--red);
+    margin:0 0 10px;
+  }
+  h1{
+    font-family:'Fraunces',serif;
+    font-weight:600;
+    font-size:clamp(34px,5vw,54px);
+    line-height:1.02;
+    margin:0 0 14px;
+    letter-spacing:-.01em;
+  }
+  h1 em{
+    font-style:italic;
+    font-weight:500;
+    color:var(--red);
+  }
+  header p.sub{
+    font-size:16px;
+    color:var(--ink-soft);
+    max-width:520px;
+    line-height:1.55;
+    margin:0;
+  }
+  .marks{
+    position:absolute;
+    right:0;
+    top:56px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;
+    color:var(--ink-soft);
+    text-align:right;
+    line-height:1.9;
+    display:none;
+  }
+  @media (min-width:860px){ .marks{ display:block; } }
+
+  /* Layout */
+  .desk{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:28px;
+  }
+  @media (min-width:900px){
+    .desk{grid-template-columns: 360px 1fr;}
+  }
+
+  /* Upload tray */
+  .tray{
+    background:var(--white);
+    border:1px solid var(--rule);
+    border-radius:2px;
+    padding:26px;
+    align-self:start;
+    position:sticky;
+    top:24px;
+  }
+  .tray h2{
+    font-family:'Fraunces',serif;
+    font-weight:600;
+    font-size:20px;
+    margin:0 0 4px;
+  }
+  .tray .hint{
+    font-size:13px;
+    color:var(--ink-soft);
+    margin:0 0 18px;
+  }
+  .dropzone{
+    border:1.5px dashed var(--rule);
+    border-radius:2px;
+    padding:34px 18px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s ease, background .15s ease;
+    background:var(--paper);
+  }
+  .dropzone.drag{
+    border-color:var(--red);
+    background:var(--red-soft);
+  }
+  .dropzone svg{ width:30px; height:30px; margin-bottom:10px; color:var(--ink-soft); }
+  .dropzone .cta{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12.5px;
+    color:var(--ink);
+    margin:0 0 4px;
+  }
+  .dropzone .cta u{ color:var(--red); text-decoration-color:var(--red); }
+  .dropzone .types{
+    font-size:11.5px;
+    color:var(--ink-soft);
+  }
+  input[type=file]{display:none;}
+
+  .filelist{ margin-top:16px; display:flex; flex-direction:column; gap:8px; }
+  .file-row{
+    display:flex; align-items:center; gap:10px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;
+    padding:8px 10px;
+    background:var(--paper);
+    border:1px solid var(--rule);
+    border-radius:2px;
+  }
+  .file-row .dot{ width:7px; height:7px; border-radius:50%; background:var(--rule); flex:none; }
+  .file-row.ok .dot{ background:var(--sage); }
+  .file-row.err .dot{ background:var(--red); }
+  .file-row.busy .dot{ background:var(--gold); animation:pulse 1s infinite ease-in-out; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.25;} }
+  .file-row .name{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .file-row .status{ color:var(--ink-soft); flex:none; }
+
+  .tray-note{
+    margin-top:18px;
+    padding-top:16px;
+    border-top:1px solid var(--rule);
+    font-size:11.5px;
+    color:var(--ink-soft);
+    line-height:1.6;
+  }
+
+  /* Manuscript / results */
+  .manuscript{
+    background:var(--white);
+    border:1px solid var(--rule);
+    min-height:520px;
+    position:relative;
+  }
+  .empty{
+    height:520px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    color:var(--ink-soft);
+    text-align:center;
+    padding:40px;
+  }
+  .empty .glyph{
+    font-family:'Fraunces',serif;
+    font-style:italic;
+    font-size:44px;
+    color:var(--rule);
+    margin-bottom:6px;
+  }
+  .empty p{ max-width:320px; font-size:14px; line-height:1.6; margin:6px 0 0;}
+
+  .doc-tabs{
+    display:flex;
+    gap:2px;
+    overflow-x:auto;
+    border-bottom:1px solid var(--rule);
+    background:var(--paper-dim);
+  }
+  .doc-tab{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    padding:10px 16px;
+    color:var(--ink-soft);
+    cursor:pointer;
+    white-space:nowrap;
+    border-bottom:2px solid transparent;
+  }
+  .doc-tab.active{
+    color:var(--ink);
+    border-bottom-color:var(--red);
+    background:var(--white);
+  }
+
+  .doc-body{ padding:30px 30px 10px; }
+  @media (min-width:700px){ .doc-body{ padding:38px 42px 10px; } }
+
+  .scorecard{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:10px;
+    margin-bottom:30px;
+  }
+  @media (min-width:560px){ .scorecard{ grid-template-columns:repeat(4,1fr);} }
+  .score{
+    border:1px solid var(--rule);
+    padding:12px 14px;
+    background:var(--paper);
+  }
+  .score .num{
+    font-family:'Fraunces',serif;
+    font-size:26px;
+    font-weight:600;
+    line-height:1;
+  }
+  .score .lbl{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10.5px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin-top:6px;
+  }
+
+  .split{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:0;
+  }
+  @media (min-width:760px){ .split{ grid-template-columns: 1fr 300px; gap:34px; } }
+
+  .draft{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:13.5px;
+    line-height:1.9;
+    white-space:pre-wrap;
+    color:#2A2E38;
+    padding-bottom:30px;
+    border-right:1px solid transparent;
+  }
+  @media (min-width:760px){ .draft{ border-right:1px solid var(--rule); padding-right:30px;} }
+
+  .margin-notes{
+    padding:2px 0 30px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  .note{
+    position:relative;
+    padding:12px 14px 12px 16px;
+    border-left:3px solid var(--rule);
+    background:var(--paper);
+    font-size:12.5px;
+    line-height:1.55;
+  }
+  .note .tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    display:block;
+    margin-bottom:5px;
+  }
+  .note.good{ border-left-color:var(--sage); }
+  .note.good .tag{ color:var(--sage); }
+  .note.warn{ border-left-color:var(--gold); }
+  .note.warn .tag{ color:var(--gold); }
+  .note.fix{ border-left-color:var(--red); }
+  .note.fix .tag{ color:var(--red); }
+
+  .toolbar{
+    display:flex;
+    gap:10px;
+    padding:16px 30px 26px;
+    border-top:1px solid var(--rule);
+    flex-wrap:wrap;
+  }
+  @media (min-width:700px){ .toolbar{ padding:16px 42px 30px; } }
+  button.ghost{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    letter-spacing:.03em;
+    background:none;
+    border:1px solid var(--rule);
+    color:var(--ink);
+    padding:9px 14px;
+    cursor:pointer;
+    border-radius:2px;
+  }
+  button.ghost:hover{ border-color:var(--ink); }
+
+  footer{
+    margin-top:60px;
+    padding-top:22px;
+    border-top:1px solid var(--rule);
+    font-size:12px;
+    color:var(--ink-soft);
+    display:flex;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+    font-family:'IBM Plex Mono',monospace;
+  }
+
+  .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+  :focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce){
+    *{ animation:none !important; transition:none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="kicker">Draft &amp; Margin — 01</p>
+    <h1>Every post,<br><em>read like an editor.</em></h1>
+    <p class="sub">Drop in a PDF or a screenshot of a caption. Margin pulls the text out — parsing the PDF directly, or running OCR on the image — and marks it up with the same notes a content editor would leave.</p>
+    <div class="marks" aria-hidden="true">no login<br>no server<br>runs in your browser</div>
+  </header>
+
+  <main class="desk">
+    <section class="tray">
+      <h2>Upload a draft</h2>
+      <p class="hint">PDF documents or image files (screenshots, scanned posts).</p>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload files">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 3v12m0-12 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <p class="cta"><u>Choose files</u> or drag them here</p>
+        <p class="types">.pdf &nbsp;·&nbsp; .png &nbsp;·&nbsp; .jpg &nbsp;·&nbsp; .jpeg</p>
+        <input type="file" id="fileInput" multiple accept=".pdf,.png,.jpg,.jpeg" />
+      </div>
+
+      <div class="filelist" id="fileList"></div>
+
+      <div class="tray-note">Extraction and analysis happen entirely client-side — files never leave your browser. PDF text is parsed with pdf.js; images are read with Tesseract OCR.</div>
+    </section>
+
+    <section class="manuscript" id="manuscript">
+      <div class="empty" id="emptyState">
+        <div class="glyph">¶</div>
+        <p>Nothing on the desk yet. Upload a PDF or image and its extracted text will appear here, marked up with engagement notes.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Margin — client-side content analyzer</span>
+    <span id="fileCount"></span>
+  </footer>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const fileListEl = document.getElementById('fileList');
+const manuscript = document.getElementById('manuscript');
+const emptyState = document.getElementById('emptyState');
+const fileCount = document.getElementById('fileCount');
+
+// docs[id] = { name, status: 'busy'|'ok'|'err', text, error, analysis }
+const docs = {};
+let activeId = null;
+let idSeq = 0;
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('keydown', e => {
+  if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fileInput.click(); }
+});
+['dragenter','dragover'].forEach(evt =>
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag'); })
+);
+['dragleave','drop'].forEach(evt =>
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag'); })
+);
+dropzone.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+function handleFiles(fileArr){
+  const files = Array.from(fileArr || []);
+  const accepted = ['application/pdf','image/png','image/jpeg'];
+  files.forEach(file => {
+    const ext = file.name.split('.').pop().toLowerCase();
+    const isPdf = ext === 'pdf' || file.type === 'application/pdf';
+    const isImg = ['png','jpg','jpeg'].includes(ext) || file.type.startsWith('image/');
+    const id = 'd' + (idSeq++);
+    if(!isPdf && !isImg){
+      docs[id] = { name: file.name, status: 'err', error: 'Unsupported file type. Use PDF, PNG, or JPG.' };
+      renderFileList();
+      return;
+    }
+    docs[id] = { name: file.name, status: 'busy', kind: isPdf ? 'pdf' : 'image' };
+    renderFileList();
+    processFile(id, file, isPdf ? 'pdf' : 'image');
+  });
+}
+
+async function processFile(id, file, kind){
+  try{
+    let text = '';
+    if(kind === 'pdf'){
+      text = await extractPdfText(file);
+      if(!text.trim()){
+        throw new Error('No selectable text found in this PDF. If it\u2019s a scanned document, try uploading it as an image instead.');
+      }
+    } else {
+      text = await extractImageText(file, id);
+    }
+    docs[id].status = 'ok';
+    docs[id].text = text;
+    docs[id].analysis = analyzeContent(text);
+  }catch(err){
+    docs[id].status = 'err';
+    docs[id].error = err.message || 'Extraction failed.';
+  }
+  renderFileList();
+  if(!activeId || activeId === id) { activeId = id; renderManuscript(); }
+  if(Object.keys(docs).length === 1) { activeId = id; renderManuscript(); }
+}
+
+function extractPdfText(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try{
+        const typedArray = new Uint8Array(reader.result);
+        const pdf = await pdfjsLib.getDocument({ data: typedArray }).promise;
+        let full = '';
+        for(let p = 1; p <= pdf.numPages; p++){
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          // Preserve rough line structure by grouping items on similar y position
+          let lastY = null, line = '';
+          content.items.forEach(item => {
+            const y = item.transform[5];
+            if(lastY !== null && Math.abs(y - lastY) > 2){
+              full += line.trim() + '\n';
+              line = '';
+            }
+            line += item.str + ' ';
+            lastY = y;
+          });
+          full += line.trim() + '\n\n';
+        }
+        resolve(full.trim());
+      }catch(e){ reject(new Error('Could not parse this PDF. It may be corrupted or password-protected.')); }
+    };
+    reader.onerror = () => reject(new Error('Could not read this file.'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function extractImageText(file, id){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    Tesseract.recognize(url, 'eng', {
+      logger: m => {
+        if(m.status && docs[id]){
+          docs[id].progress = m.progress || 0;
+          docs[id].progressLabel = m.status;
+          renderFileList();
+        }
+      }
+    }).then(({ data }) => {
+      URL.revokeObjectURL(url);
+      if(!data.text.trim()) reject(new Error('OCR could not find readable text in this image.'));
+      else resolve(data.text.trim());
+    }).catch(() => {
+      URL.revokeObjectURL(url);
+      reject(new Error('OCR failed on this image. Try a clearer or higher-resolution scan.'));
+    });
+  });
+}
+
+// ---------- Engagement analysis (rule-based, runs entirely client-side) ----------
+function analyzeContent(text){
+  const clean = text.trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  const wordCount = words.length;
+  const charCount = clean.length;
+  const hashtags = clean.match(/#[a-zA-Z0-9_]+/g) || [];
+  const mentions = clean.match(/@[a-zA-Z0-9_]+/g) || [];
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu;
+  const emojis = clean.match(emojiRegex) || [];
+  const hasQuestion = /\?/.test(clean);
+  const ctaPhrases = ['click the link','swipe up','comment below','share this','tag a friend','link in bio','learn more','sign up','follow us','dm us','shop now','read more','subscribe','check it out','let us know'];
+  const lower = clean.toLowerCase();
+  const hasCTA = ctaPhrases.some(p => lower.includes(p));
+  const firstLine = clean.split('\n').find(l => l.trim().length) || '';
+  const hookLen = firstLine.trim().length;
+  const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const avgSentenceLen = sentences.length ? Math.round(wordCount / sentences.length) : 0;
+
+  const notes = [];
+
+  if(hashtags.length === 0){
+    notes.push({ type:'fix', tag:'Hashtags', text:'No hashtags found. Adding 3–5 relevant ones typically widens reach beyond your existing followers.' });
+  } else if(hashtags.length > 12){
+    notes.push({ type:'warn', tag:'Hashtags', text: hashtags.length + ' hashtags is on the high side — past ~10–12 it can read as spammy. Trim to your strongest few.' });
+  } else {
+    notes.push({ type:'good', tag:'Hashtags', text: hashtags.length + ' hashtag' + (hashtags.length===1?'':'s') + ' in a reasonable range.' });
+  }
+
+  if(!hasQuestion){
+    notes.push({ type:'fix', tag:'Engagement hook', text:'No question in the copy. A direct question to the reader is one of the simplest ways to prompt comments.' });
+  } else {
+    notes.push({ type:'good', tag:'Engagement hook', text:'Includes a question — a solid comment-driver.' });
+  }
+
+  if(emojis.length === 0){
+    notes.push({ type:'warn', tag:'Visual tone', text:'No emoji used. A well-placed emoji or two can improve scannability in-feed, if it fits your brand voice.' });
+  } else if(emojis.length > 8){
+    notes.push({ type:'warn', tag:'Visual tone', text: emojis.length + ' emoji is a lot — consider trimming so the ones you keep carry more weight.' });
+  } else {
+    notes.push({ type:'good', tag:'Visual tone', text: emojis.length + ' emoji used — adds scannability without overdoing it.' });
+  }
+
+  if(!hasCTA){
+    notes.push({ type:'fix', tag:'Call to action', text:'No clear call to action detected (e.g. "comment below", "link in bio"). Tell the reader what to do next.' });
+  } else {
+    notes.push({ type:'good', tag:'Call to action', text:'A call to action is present.' });
+  }
+
+  if(hookLen > 125){
+    notes.push({ type:'warn', tag:'Opening line', text:'Your first line runs ' + hookLen + ' characters. Most feeds truncate the preview around 100–125 characters — consider front-loading the hook.' });
+  } else if(hookLen > 0){
+    notes.push({ type:'good', tag:'Opening line', text:'First line fits within typical feed-preview length.' });
+  }
+
+  if(charCount > 2200){
+    notes.push({ type:'warn', tag:'Length', text:'At ' + charCount + ' characters, this exceeds Instagram\u2019s caption limit (2,200) and is long for most feeds — consider trimming or moving detail to a comment.' });
+  }
+
+  if(avgSentenceLen > 25){
+    notes.push({ type:'warn', tag:'Readability', text:'Average sentence length is ' + avgSentenceLen + ' words — shorter sentences tend to read faster while scrolling.' });
+  }
+
+  return {
+    wordCount, charCount,
+    hashtags: hashtags.length,
+    mentions: mentions.length,
+    emojis: emojis.length,
+    notes
+  };
+}
+
+// ---------- Rendering ----------
+function statusLabel(doc){
+  if(doc.status === 'busy'){
+    if(doc.progressLabel) return doc.progressLabel + (doc.progress ? ' ' + Math.round(doc.progress*100) + '%' : '');
+    return 'reading…';
+  }
+  if(doc.status === 'ok') return 'ready';
+  return 'error';
+}
+
+function renderFileList(){
+  fileListEl.innerHTML = '';
+  const ids = Object.keys(docs);
+  fileCount.textContent = ids.length ? ids.length + ' file' + (ids.length===1?'':'s') + ' processed' : '';
+  ids.forEach(id => {
+    const doc = docs[id];
+    const row = document.createElement('div');
+    row.className = 'file-row ' + doc.status;
+    row.tabIndex = 0;
+    row.innerHTML = '<span class="dot"></span><span class="name">' + escapeHtml(doc.name) + '</span><span class="status">' + statusLabel(doc) + '</span>';
+    row.addEventListener('click', () => { if(doc.status !== 'busy'){ activeId = id; renderManuscript(); } });
+    fileListEl.appendChild(row);
+  });
+}
+
+function renderManuscript(){
+  const doc = docs[activeId];
+  if(!doc){ manuscript.innerHTML = ''; manuscript.appendChild(emptyState); return; }
+
+  if(doc.status === 'busy'){
+    manuscript.innerHTML = '<div class="empty"><div class="glyph">…</div><p>' + escapeHtml(statusLabel(doc)) + ' — extracting text from "' + escapeHtml(doc.name) + '"</p></div>';
+    return;
+  }
+  if(doc.status === 'err'){
+    manuscript.innerHTML = '<div class="empty"><div class="glyph" style="color:var(--red)">!</div><p>' + escapeHtml(doc.error) + '</p></div>';
+    return;
+  }
+
+  const a = doc.analysis;
+  const tabs = Object.keys(docs).map(id => {
+    const d = docs[id];
+    const cls = 'doc-tab' + (id === activeId ? ' active' : '');
+    return '<div class="' + cls + '" data-id="' + id + '">' + escapeHtml(d.name) + '</div>';
+  }).join('');
+
+  const notesHtml = a.notes.map(n =>
+    '<div class="note ' + n.type + '"><span class="tag">' + escapeHtml(n.tag) + '</span>' + escapeHtml(n.text) + '</div>'
+  ).join('');
+
+  manuscript.innerHTML =
+    '<div class="doc-tabs">' + tabs + '</div>' +
+    '<div class="doc-body">' +
+      '<div class="scorecard">' +
+        scoreBox(a.wordCount,'words') +
+        scoreBox(a.charCount,'characters') +
+        scoreBox(a.hashtags,'hashtags') +
+        scoreBox(a.emojis,'emoji') +
+      '</div>' +
+      '<div class="split">' +
+        '<div class="draft">' + escapeHtml(doc.text) + '</div>' +
+        '<div class="margin-notes">' + notesHtml + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="toolbar">' +
+      '<button class="ghost" id="copyBtn">Copy extracted text</button>' +
+      '<button class="ghost" id="downloadBtn">Download .txt</button>' +
+    '</div>';
+
+  manuscript.querySelectorAll('.doc-tab').forEach(t => {
+    t.addEventListener('click', () => { activeId = t.dataset.id; renderManuscript(); });
+  });
+  document.getElementById('copyBtn').addEventListener('click', () => {
+    navigator.clipboard.writeText(doc.text).then(() => {
+      const b = document.getElementById('copyBtn');
+      const old = b.textContent; b.textContent = 'Copied';
+      setTimeout(() => b.textContent = old, 1200);
+    });
+  });
+  document.getElementById('downloadBtn').addEventListener('click', () => {
+    const blob = new Blob([doc.text], { type: 'text/plain' });
+    const a2 = document.createElement('a');
+    a2.href = URL.createObjectURL(blob);
+    a2.download = doc.name.replace(/\.[^.]+$/, '') + '.txt';
+    a2.click();
+  });
+}
+
+function scoreBox(num, label){
+  return '<div class="score"><div class="num">' + num + '</div><div class="lbl">' + label + '</div></div>';
+}
+
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+</script>
+</body>
+</html>
